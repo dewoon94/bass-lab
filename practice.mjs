@@ -1,5 +1,5 @@
 // ============================================================================
-// [01] NOTE HUNT | 6현 연습 진행과 12음 사이클
+// [01] NOTE HUNT | 현 범위와 12음 사이클
 // ============================================================================
 
 export const CIRCLE_NOTES = [
@@ -8,8 +8,8 @@ export const CIRCLE_NOTES = [
 
 export const REPEATS_PER_STRING = 4;
 
-function firstString(direction) {
-  return direction === 'descending' ? 6 : 1;
+function firstString(direction, { min = 1, max = 6 } = {}) {
+  return direction === 'descending' ? max : min;
 }
 
 function drawDirections(random) {
@@ -19,17 +19,17 @@ function drawDirections(random) {
   };
 }
 
-export function startHunt(mode, stringDirection, random = Math.random) {
+export function startHunt(mode, stringDirection, random = Math.random, strings) {
   const directions = mode === 'random'
     ? drawDirections(random)
     : { noteDirection: mode, stringDirection };
 
-  return { mode, ...directions, noteIndex: 0, string: firstString(directions.stringDirection), count: 0, cycle: 0 };
+  return { mode, ...directions, noteIndex: 0, string: firstString(directions.stringDirection, strings), count: 0, cycle: 0, strings };
 }
 
 export function changeStringDirection(progress, direction) {
   if (progress.mode === 'random' || progress.stringDirection === direction) return progress;
-  return { ...progress, stringDirection: direction, string: firstString(direction), count: 0 };
+  return { ...progress, stringDirection: direction, string: firstString(direction, progress.strings), count: 0 };
 }
 
 export function nextHuntNote(progress, random = Math.random) {
@@ -40,18 +40,19 @@ export function nextHuntNote(progress, random = Math.random) {
     ? drawDirections(random)
     : { noteDirection: progress.noteDirection, stringDirection: progress.stringDirection };
 
-  return { ...progress, ...directions, noteIndex, cycle, string: firstString(directions.stringDirection), count: 0 };
+  return { ...progress, ...directions, noteIndex, cycle, string: firstString(directions.stringDirection, progress.strings), count: 0 };
 }
 
 export function playHuntClick(progress, random = Math.random) {
-  if (progress.count < REPEATS_PER_STRING) {
+  const { min = 1, max = 6, repeats = REPEATS_PER_STRING } = progress.strings ?? {};
+  if (progress.count < repeats) {
     return { ...progress, count: progress.count + 1 };
   }
 
-  // 네 번째 클릭까지 현재 현을 표시하고 다음 클릭에 현 또는 음을 바꾼다.
+  // 설정한 횟수만큼 현재 현을 표시하고 다음 클릭에서 이동한다.
   const step = progress.stringDirection === 'descending' ? -1 : 1;
   const string = progress.string + step;
-  if (string >= 1 && string <= 6) return { ...progress, string, count: 1 };
+  if (string >= min && string <= max) return { ...progress, string, count: 1 };
   return { ...nextHuntNote(progress, random), count: 1 };
 }
 

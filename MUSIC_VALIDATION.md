@@ -16,3 +16,11 @@
 ## 로컬 구현 갱신
 
 6/8의 BPM 단위를 점4분음표로 표시하고 8분음표 클릭을 세 번 배치했다. 클릭 1·4의 오디오와 화면 강조는 같은 박자표 정의를 참조한다. 2/4·3/4·4/4는 4분음표 BPM을 사용한다. Note Hunt 자동 진행은 세분 클릭을 포함하여 클릭마다 한 번 센다. 현재 현은 네 번째 클릭까지 표시하고 다음 클릭에 진행한다. 이론과 상태 전이 단언을 통과했으며 오디오 시작 시각과 실제 연습 편의성은 실기기 검증 대상이다.
+
+## V1 스케일·화성 구현
+
+Scale은 각 도수에 맞는 문자 위에 필요한 변화표를 붙인다. 예를 들어 F♯ Ionian의 7도는 E♯이고 C Lydian의 ♯4는 F♯이다. 화성의 인터벌은 장·단·완전 및 증4도·감5도를 구별한다. 코드톤은 3화음 4종과 7화음 5종, 아르페지오는 옥타브 근음을 포함한다. 일반 화음의 도수 표기와 화음 품질을 독립 기대값으로 확인했다. [Open Music Theory](https://elliotthauser.com/openmusictheory/triads.html) · [University of Minnesota](https://open.lib.umn.edu/musiccomposition/chapter/common-practice-era-chord-qualities/)
+
+타깃·어프로치·인클로저는 선택한 코드톤에 도달하는 짧은 고정 패턴을 제공한다. 시작 방향을 선택할 수 있다. 반음 접근은 연습용 음높이 이름을 사용하며 실제 코드 진행의 이명동음 표기나 프레이징을 자동으로 판정하지 않는다. [Anton Schwartz](https://antonjazz.com/2019/07/approaches-enclosures/) · [University of Nottingham](https://eprints.nottingham.ac.uk/51736/1/Jazz%20Improvisation%20as%20Situated%20Cognition.pdf#page=115)
+
+튜닝은 음높이 종류로 저장한다. 현 수별 프리셋과 현별 직접 선택을 지원한다. 현재 음의 실제 옥타브와 연주 정확도를 추적하려면 별도의 검증이나 인식 기능이 필요하다.

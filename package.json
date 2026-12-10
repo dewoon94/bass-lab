@@ -3,20 +3,28 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "node --test tests/practice.test.mjs"
+    "test": "node --test"
   },
   "dependencies": {
+    "@expo/metro-runtime": "~55.0.12",
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~55.0.32",
     "expo-asset": "~55.0.20",
     "expo-audio": "~55.0.18",
+    "expo-keep-awake": "~55.0.8",
     "expo-status-bar": "~55.0.6",
     "react": "19.2.0",
+    "react-dom": "19.2.0",
     "react-native": "0.83.10",
-    "react-native-paper": "4.9.2"
+    "react-native-paper": "4.9.2",
+    "react-native-safe-area-context": "~5.6.2",
+    "react-native-web": "^0.21.0"
   },
-  "private": true
+  "private": true,
+  "name": "bass lab",
+  "version": "1.0.0"
 }

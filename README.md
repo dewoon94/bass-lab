@@ -1,8 +1,8 @@
 # Bass Lab
 
-6현 베이스를 위한 개인 연습 앱이다. 메트로놈과 5도권 기반 Note Hunt를 Expo SDK 55로 실행한다.
+베이스 연습을 위한 Expo 앱. 메트로놈, 5도권 Note Hunt, 스케일·화성, 연습 루틴과 기록을 제공한다. 설정과 기록은 사용하는 기기에 저장한다.
 
-## 실행 및 검사
+## 개발 실행
 
 ```powershell
 npm ci
@@ -10,6 +10,8 @@ npm test
 npm start
 ```
 
-Expo 개발 서버가 표시하는 QR 코드로 호환되는 Expo Go에서 실행한다. 메트로놈의 6/8 BPM 단위는 점4분음표이며 8분음표 클릭은 1·4번째에 강세가 있다. Note Hunt에서는 클릭에 맞춰 같은 음을 한 현에서 네 번 연주한 후 다음 현으로 이동한다.
+Expo 개발 서버의 QR 코드를 호환되는 Expo Go로 열거나 Android 에뮬레이터에서 실행한다. 웹 미리보기는 `npm run web`로 연다.
 
-개발 상태와 실기기 검증 범위는 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)와 [TEST_REPORT.md](TEST_REPORT.md)에 있다.
+6/8의 BPM 단위는 점4분음표이며 클릭 1·4번째에 강세가 있다. Note Hunt의 현당 반복은 기본 4회다. 개방음, 현 범위, 반복 횟수는 설정에서 바꿀 수 있다.
+
+[개발 현황](DEVELOPMENT_STATUS.md) · [음악 검증](MUSIC_VALIDATION.md) · [테스트 결과](TEST_REPORT.md)

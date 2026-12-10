@@ -4,7 +4,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   AppState,
-  SafeAreaView,
+  BackHandler,
+  Platform,
   View,
   Text,
   TextInput,
@@ -14,12 +15,21 @@ import {
   ScrollView,
   Keyboard,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAudioPlayer } from 'expo-audio';
+import { useKeepAwake } from 'expo-keep-awake';
+import { useLabStorage } from './useLabStorage';
+import { FEATURES, finishRunStep, makeRun } from './lab-data.mjs';
+import { harmonySteps, scaleSteps } from './theory.mjs';
+import {
+  Action, HistoryScreen, Page, RoutineBanner, RoutineScreen, SettingsScreen,
+  TheoryScreen, TempoControls, duration, newId, themeColors,
+} from './components/V1Screens';
+
 import {
   CIRCLE_NOTES,
   MAX_BPM,
   MIN_BPM,
-  REPEATS_PER_STRING,
   TIME_SIGNATURES,
   changeStringDirection,
   metronomeTiming,
@@ -31,41 +41,153 @@ import {
   startHunt,
 } from './practice.mjs';
 
+function AwakeDuringPractice() {
+  useKeepAwake();
+  return null;
+}
+
+function huntStrings(settings) {
+  return { min: settings.huntMin, max: settings.huntMax, repeats: settings.huntRepeats };
+}
+
 // ============================================================================
 // [03] APP | 앱의 상태(state), 기능(function), 화면(UI)을 관리
 // ============================================================================
 export default function App() {
   // --------------------------------------------------------------------------
-  // [03-1] NAVIGATION STATE | home / circle 화면 전환
-  // --------------------------------------------------------------------------
+  // [03-1] 화면과 사용자 설정 | 루틴 항목 설정은 실행 중에만 적용한다.
   const [screen, setScreen] = useState('home');
+  const { data, ready, error, update } = useLabStorage();
+  const [routineSettings, setRoutineSettings] = useState(null);
+  const settings = routineSettings ?? data.settings;
+  const { bpm, timeSignature, volume, randomMin, randomMax } = settings;
+  const randomRange = readRandomRange(randomMin.trim(), randomMax.trim());
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentBeat, setCurrentBeat] = useState(-1);
+  const [clockVersion, setClockVersion] = useState(0);
+  const [isEditingBpm, setIsEditingBpm] = useState(false);
+  const [bpmInput, setBpmInput] = useState('');
+  const [run, setRun] = useState(null);
+  const [left, setLeft] = useState(0);
+  const runRef = useRef(null);
+  const finishRef = useRef(null);
 
-  // --------------------------------------------------------------------------
-  // [03-2] NOTE HUNT | 상태와 클릭·버튼이 공유하는 최신 진행 위치
+  function changeSettings(patch) {
+    if (runRef.current?.routine) {
+      setRoutineSettings((current) => ({ ...current, ...patch }));
+    } else {
+      update((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
+    }
+  }
+
+  const setBpm = (bpm) => changeSettings({ bpm });
+  const setTimeSignature = (timeSignature) => changeSettings({ timeSignature });
+  const setVolume = (volume) => changeSettings({ volume });
+  const setRandomMin = (randomMin) => changeSettings({ randomMin });
+  const setRandomMax = (randomMax) => changeSettings({ randomMax });
+
+  // [03-2] Note Hunt와 스케일·화성의 현재 프롬프트
   const [huntProgress, setHuntProgress] = useState(() => startHunt('forward', 'descending'));
   const huntRef = useRef(huntProgress);
   const { mode: circleMode, stringDirection } = huntProgress;
+  const [position, setPosition] = useState(0);
+  const theoryRef = useRef({ position: 0, sounded: false });
+  const theoryOptions = screen === 'scale' || screen === 'harmony' ? settings[screen] : null;
+  const steps = screen === 'scale'
+    ? scaleSteps(theoryOptions.root, theoryOptions.mode, theoryOptions.descending)
+    : screen === 'harmony' ? harmonySteps(theoryOptions) : null;
+  const displayedPosition = steps ? position % steps.length : 0;
 
   function updateHunt(nextProgress) {
     huntRef.current = nextProgress;
     setHuntProgress(nextProgress);
   }
 
-  // --------------------------------------------------------------------------
-  // [03-5] METRONOME STATE | BPM, 재생, 박자표, 현재 박자
-  // --------------------------------------------------------------------------
-  const [bpm, setBpm] = useState(randomBpm);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [timeSignature, setTimeSignature] = useState('4/4');
-  const [currentBeat, setCurrentBeat] = useState(-1);
+  function setTheoryPrompt(nextPosition, sounded = false) {
+    theoryRef.current = { position: nextPosition, sounded };
+    setPosition(nextPosition);
+  }
 
-  // [03-6] METRONOME STATE | BPM 숫자 직접 입력
-  const [isEditingBpm, setIsEditingBpm] = useState(false);
-  const [bpmInput, setBpmInput] = useState('');
-  const [randomMin, setRandomMin] = useState(String(MIN_BPM));
-  const [randomMax, setRandomMax] = useState(String(MAX_BPM));
-  const [volume, setVolume] = useState(100);
-  const randomRange = readRandomRange(randomMin.trim(), randomMax.trim());
+  function resetExercise(feature, configuration) {
+    if (feature === 'circle') {
+      updateHunt(startHunt(configuration.huntMode, configuration.huntStringDirection, Math.random, huntStrings(configuration)));
+    }
+    setTheoryPrompt(0);
+  }
+
+  // [03-3] 세션 시작·전환·종료 | 기록에는 실제 경과 시간과 시작 BPM을 저장한다.
+  function configureRun(next, configuration) {
+    runRef.current = next;
+    setRun(next);
+    setScreen(next.feature);
+    setLeft(Number(next.routine?.items[next.index].minutes ?? 0) * 60);
+    setRoutineSettings(next.routine ? configuration : null);
+    resetExercise(next.feature, configuration);
+    setClockVersion((version) => version + 1);
+    setIsPlaying(true);
+  }
+
+  function finish(reason) {
+    const active = runRef.current;
+    if (!active) return;
+    const { entry, next } = finishRunStep(active, reason, performance.now(), new Date().toISOString());
+    update((current) => ({ ...current, history: [{ ...entry, id: newId() }, ...current.history] }));
+    if (next) {
+      const item = next.routine.items[next.index];
+      configureRun(next, { ...item.settings, bpm: next.bpm });
+      return;
+    }
+    runRef.current = null;
+    setRun(null);
+    setIsPlaying(false);
+    setRoutineSettings(null);
+    if (active.routine) setScreen('routine');
+  }
+  finishRef.current = finish;
+
+  function navigate(target) {
+    finish('stopped');
+    setScreen(target);
+    resetExercise(target, data.settings);
+  }
+
+  function startRoutine(routine) {
+    const item = routine.items[0];
+    const tempo = Number(item.bpm);
+    const next = makeRun({ feature: item.feature, bpm: tempo, routine }, performance.now(), new Date().toISOString());
+    configureRun(next, { ...item.settings, bpm: tempo });
+  }
+
+  function quickStart(feature) {
+    finish('stopped');
+    const next = makeRun({ feature, bpm: data.settings.bpm }, performance.now(), new Date().toISOString());
+    configureRun(next, data.settings);
+  }
+
+  function togglePractice() {
+    if (runRef.current) {
+      finish('stopped');
+      return;
+    }
+    const next = makeRun({ feature: screen, bpm }, performance.now(), new Date().toISOString());
+    runRef.current = next;
+    setRun(next);
+    setIsPlaying(true);
+  }
+
+  useEffect(() => {
+    if (!run?.routine) return;
+    const durationMs = Number(run.routine.items[run.index].minutes) * 60_000;
+    function refresh() {
+      if (runRef.current !== run) return;
+      const remaining = durationMs - (performance.now() - run.startedAt);
+      setLeft(Math.max(0, Math.ceil(remaining / 1000)));
+      if (remaining <= 0) finishRef.current('timed');
+    }
+    refresh();
+    const timer = setInterval(refresh, 250);
+    return () => clearInterval(timer);
+  }, [run]);
 
   // --------------------------------------------------------------------------
   // [03-7] METRONOME AUDIO | 일반 클릭음과 강박 클릭음
@@ -79,10 +201,29 @@ export default function App() {
     accentPlayer.volume = volume / 100;
   }, [player, accentPlayer, volume]);
 
+  const advanceOnClick = useRef(null);
+  advanceOnClick.current = () => {
+    if (screen === 'circle' && settings.huntAuto) updateHunt(playHuntClick(huntRef.current));
+    if (steps && theoryOptions.auto) {
+        const { position: current, sounded } = theoryRef.current;
+        setTheoryPrompt(sounded ? (current + 1) % steps.length : current % steps.length, true);
+      }
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || screen === 'home') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      finishRef.current('stopped');
+      setScreen('home');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [screen]);
+
   // [04] 메트로놈 | 앱이 활성 상태일 때만 클릭을 예약한다.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') setIsPlaying(false);
+      if (state !== 'active') finishRef.current('stopped');
     });
     return () => subscription.remove();
   }, []);
@@ -117,7 +258,7 @@ export default function App() {
       dueAt = plan.nextDueAt;
 
       setCurrentBeat(beat);
-      if (screen === 'circle') updateHunt(playHuntClick(huntRef.current));
+      advanceOnClick.current();
       void playClick(beat);
       timer = setTimeout(tick, Math.max(0, Math.ceil(dueAt - performance.now())));
     }
@@ -129,7 +270,7 @@ export default function App() {
       player.pause();
       accentPlayer.pause();
     };
-  }, [isPlaying, bpm, timeSignature, player, accentPlayer, screen]);
+  }, [isPlaying, bpm, timeSignature, player, accentPlayer, screen, clockVersion]);
 
   const meter = metronomeTiming(timeSignature, bpm);
 
@@ -138,7 +279,7 @@ export default function App() {
   // ==========================================================================
   // [05-1] BPM을 +/-1 또는 +/-5 조절, 설정 범위를 벗어나지 않도록 제한
   function changeBpm(amount) {
-    setBpm((current) => Math.min(MAX_BPM, Math.max(MIN_BPM, current + amount)));
+    setBpm(Math.min(MAX_BPM, Math.max(MIN_BPM, bpm + amount)));
   }
 
   // [05-2] 랜덤 BPM
@@ -165,16 +306,61 @@ export default function App() {
   }
 
   // ==========================================================================
-  // [06] CIRCLE LAB SCREEN | 5도권 연습 화면 전체
+  // [06] 모든 화면이 같은 세션·저장 상태를 사용한다.
+  const rootStyle = [styles.container, { backgroundColor: themeColors[settings.theme] ?? themeColors.dark }];
+  const goHome = () => navigate('home');
+  const routineBanner = run?.routine
+    ? <RoutineBanner run={run} left={left} onNext={() => finish('next')} onStop={() => finish('stopped')} />
+    : null;
+  const awake = isPlaying && settings.keepAwake ? <AwakeDuringPractice /> : null;
+  const saveNotice = error ? <Text style={styles.notice}>{error}</Text> : null;
+  const tempo = bpm + ' BPM · ' + meter.unit + ' 기준';
+
+  const tempoControls = <TempoControls tempo={tempo} onAdjust={changeBpm} />;
+
+  let page;
+  if (!ready) {
+    page = <Text style={styles.notice}>{error || 'Bass Lab 불러오는 중…'}</Text>;
+  } else if (screen === 'settings') {
+    page = <SettingsScreen settings={settings} onChange={changeSettings} onBack={goHome} />;
+  } else if (screen === 'history') {
+    page = <HistoryScreen history={data.history} onBack={goHome} />;
+  } else if (screen === 'routine') {
+    page = <RoutineScreen routines={data.routines} settings={settings} onBack={goHome} onStart={startRoutine}
+      onSave={(routine) => update((current) => ({
+        ...current,
+        routines: current.routines.some(({ id }) => id === routine.id)
+          ? current.routines.map((old) => old.id === routine.id ? routine : old)
+          : [...current.routines, routine],
+      }))}
+      onDelete={(id) => update((current) => ({ ...current, routines: current.routines.filter((routine) => routine.id !== id) }))} />;
+  } else if (steps) {
+    page = <TheoryScreen feature={screen} options={theoryOptions} steps={steps} index={displayedPosition}
+      onChange={(options) => { changeSettings({ [screen]: { ...theoryOptions, ...options } }); setTheoryPrompt(0); }}
+      onNext={() => setTheoryPrompt((theoryRef.current.position + 1) % steps.length)}
+      playing={isPlaying} onToggle={togglePractice} tuning={settings.tuning} tempoControls={tempoControls} routine={routineBanner} onBack={goHome} />;
+  } else if (screen === 'technique') {
+    page = <Page title={FEATURES.technique} onBack={goHome}>
+      {routineBanner}
+      {tempoControls}
+      <Text style={styles.subtitle}>클릭에 맞춰 선택한 리듬이나 테크닉을 연습하세요.</Text>
+      <Action label={isPlaying ? '■ STOP' : '▶ START'} onPress={togglePractice} primary />
+    </Page>;
+  }
+  if (page) return <SafeAreaView style={rootStyle}><StatusBar barStyle="light-content" />{awake}{ready && saveNotice}{page}</SafeAreaView>;
+
+  // [06-1] CIRCLE LAB SCREEN | 5도권 연습 화면 전체
   // ==========================================================================
   if (screen === 'circle') {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={rootStyle}>
         <StatusBar barStyle="light-content" />
+        {awake}{saveNotice}
+        <ScrollView keyboardShouldPersistTaps="handled">
 
         {/* [06-1] 뒤로가기: HOME 화면 */}
         <TouchableOpacity
-          onPress={() => setScreen('home')}
+          onPress={() => navigate('home')}
           style={{ padding: 24 }}>
           <Text style={{ color: '#FFFFFF', fontSize: 18 }}>← BACK</Text>
         </TouchableOpacity>
@@ -183,7 +369,9 @@ export default function App() {
           {/* [06-2] CIRCLE LAB 제목 / 설명 */}
           <Text style={styles.logo}>CIRCLE LAB</Text>
           <Text style={styles.subtitle}>Circle of Fifths · Note Hunt</Text>
-          <Text style={styles.settingLabel}>{bpm} BPM · {meter.unit} 기준</Text>
+          <Text style={styles.settingLabel}>{settings.huntAuto ? '자동 진행' : '수동 진행'}</Text>
+          {tempoControls}
+          {routineBanner}
 
           {/* [06-3] 5도권 모드 버튼: 정방향 / 역방향 / 랜덤 */}
           <View
@@ -199,17 +387,20 @@ export default function App() {
             ].map((mode) => (
               <TouchableOpacity
                 key={mode.value}
-                onPress={() => updateHunt(startHunt(mode.value, huntRef.current.stringDirection))}
+                onPress={() => {
+                  changeSettings({ huntMode: mode.value });
+                  updateHunt(startHunt(mode.value, settings.huntStringDirection, Math.random, huntStrings(settings)));
+                }}
                 style={{
                   backgroundColor:
-                    circleMode === mode.value ? '#FF5470' : '#252830',
+                    circleMode === mode.value ? '#77E3CA' : '#252830',
                   paddingVertical: 14,
                   paddingHorizontal: 18,
                   borderRadius: 12,
                 }}>
                 <Text
                   style={{
-                    color: '#FFFFFF',
+                    color: circleMode === mode.value ? '#101D1B' : '#FFFFFF',
                     fontSize: 14,
                     fontWeight: 'bold',
                   }}>
@@ -236,19 +427,22 @@ export default function App() {
                 gap: 12,
               }}>
               {[
-                { label: '6 → 1현', value: 'descending' },
-                { label: '1 → 6현', value: 'ascending' },
+                { label: settings.huntMax + ' → ' + settings.huntMin + '현', value: 'descending' },
+                { label: settings.huntMin + ' → ' + settings.huntMax + '현', value: 'ascending' },
               ].map((direction) => (
                 <TouchableOpacity
                   key={direction.value}
                   disabled={circleMode === 'random'}
                   accessibilityState={{ disabled: circleMode === 'random', selected: stringDirection === direction.value }}
-                  onPress={() => updateHunt(changeStringDirection(huntRef.current, direction.value))}
+                  onPress={() => {
+                    changeSettings({ huntStringDirection: direction.value });
+                    updateHunt(changeStringDirection(huntRef.current, direction.value));
+                  }}
                   style={{
                     flex: 1,
                     backgroundColor:
                       stringDirection === direction.value
-                        ? '#FF5470'
+                        ? '#77E3CA'
                         : '#252830',
                     paddingVertical: 14,
                     borderRadius: 12,
@@ -256,7 +450,7 @@ export default function App() {
                   }}>
                   <Text
                     style={{
-                      color: '#FFFFFF',
+                      color: stringDirection === direction.value ? '#101D1B' : '#FFFFFF',
                       fontSize: 15,
                       fontWeight: 'bold',
                     }}>
@@ -270,11 +464,11 @@ export default function App() {
           {/* [06-5] 연습할 음 표시: C, G, D ... */}
           <Text
             style={{
-              color: '#FF5470',
+              color: '#77E3CA',
               fontSize: 72,
               fontWeight: 'bold',
               textAlign: 'center',
-              marginTop: 80,
+              marginTop: 32,
             }}>
             {CIRCLE_NOTES[huntProgress.noteIndex]}
           </Text>
@@ -294,7 +488,7 @@ export default function App() {
                 fontSize: 26,
                 fontWeight: 'bold',
               }}>
-              {huntProgress.string}현
+              {huntProgress.string}현 · 개방음 {settings.tuning[huntProgress.string - 1]}
             </Text>
             <Text
               style={{
@@ -302,11 +496,11 @@ export default function App() {
                 fontSize: 16,
                 marginTop: 12,
               }}>
-              반복 {huntProgress.count} / {REPEATS_PER_STRING}
+              반복 {huntProgress.count} / {settings.huntRepeats}
             </Text>
             <Text
               style={{
-                color: '#FF5470',
+                color: '#77E3CA',
                 fontSize: 13,
                 marginTop: 12,
               }}>
@@ -318,7 +512,7 @@ export default function App() {
           <TouchableOpacity
             onPress={() => updateHunt(nextHuntNote(huntRef.current))}
             style={{
-              backgroundColor: '#FF5470',
+              backgroundColor: '#77E3CA',
               paddingVertical: 16,
               borderRadius: 14,
               marginTop: 40,
@@ -326,7 +520,7 @@ export default function App() {
             }}>
             <Text
               style={{
-                color: '#FFFFFF',
+                color: '#101D1B',
                 fontSize: 18,
                 fontWeight: 'bold',
               }}>
@@ -336,7 +530,7 @@ export default function App() {
 
           {/* [06-8] CIRCLE LAB 메트로놈 시작/중지 버튼 */}
           <TouchableOpacity
-            onPress={() => setIsPlaying((playing) => !playing)}
+            onPress={togglePractice}
             style={{
               backgroundColor: '#252830',
               paddingVertical: 18,
@@ -354,6 +548,7 @@ export default function App() {
             </Text>
           </TouchableOpacity>
         </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -363,13 +558,16 @@ export default function App() {
   // [07] HOME SCREEN | 메인 화면 전체
   // ==========================================================================
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={rootStyle}>
       <StatusBar barStyle="light-content" />
+      {awake}{saveNotice}
 
       {/* [07-1] HOME HEADER | BASS LAB 제목 */}
       <View style={styles.header}>
         <Text style={styles.logo}>BASS LAB</Text>
-        <Text style={styles.subtitle}>Practice · Understand · Create</Text>
+        {data.history.length > 0 && (
+          <Text style={styles.subtitle}>최근 연습 · {FEATURES[data.history[0].feature]} · {duration(data.history[0].seconds)}</Text>
+        )}
       </View>
 
       <ScrollView
@@ -377,12 +575,18 @@ export default function App() {
         contentContainerStyle={{ paddingBottom: 24 }}
         keyboardShouldPersistTaps="handled">
         {/* [07-2] TODAY'S LAB | 연습 메뉴 영역 */}
-        <Text style={styles.sectionTitle}>TODAY'S LAB</Text>
+        <Text style={styles.sectionTitle}>연습 도구</Text>
+        {routineBanner}
+        {!run && data.history.length > 0 && (
+          <Action label={FEATURES[data.history[0].feature] + ' 다시 시작'}
+            onPress={() => quickStart(data.history[0].feature)} primary />
+        )}
 
         {/* [07-2-A] CIRCLE LAB 카드: 누르면 circle 화면으로 이동 */}
         <TouchableOpacity
           style={styles.card}
-          onPress={() => setScreen('circle')}>
+          accessibilityRole="button"
+          onPress={() => navigate('circle')}>
           <Text style={styles.icon}>⭕</Text>
           <View>
             <Text style={styles.cardTitle}>CIRCLE LAB</Text>
@@ -392,22 +596,22 @@ export default function App() {
           </View>
         </TouchableOpacity>
 
-        {/* [07-2-B] SCALE LAB 카드: 화면 연결 전 */}
-        <TouchableOpacity style={styles.card}>
+        {/* [07-2-B] 스케일 연습 */}
+        <TouchableOpacity style={styles.card} accessibilityRole="button" onPress={() => navigate('scale')}>
           <Text style={styles.icon}>🎼</Text>
           <View>
             <Text style={styles.cardTitle}>SCALE LAB</Text>
             <Text style={styles.cardDescription}>
-              7 Scales · Interval Training
+              7개 모드 · 음명과 도수
             </Text>
           </View>
         </TouchableOpacity>
 
-        {/* [07-2-C] LINE LAB 카드: 화면 연결 전 */}
-        <TouchableOpacity style={styles.card}>
+        {/* [07-2-C] 화성 연습 */}
+        <TouchableOpacity style={styles.card} accessibilityRole="button" onPress={() => navigate('harmony')}>
           <Text style={styles.icon}>🎸</Text>
           <View>
-            <Text style={styles.cardTitle}>LINE LAB</Text>
+            <Text style={styles.cardTitle}>HARMONY LAB</Text>
             <Text style={styles.cardDescription}>
               Approach · Enclosure · Chord Tone
             </Text>
@@ -568,7 +772,9 @@ export default function App() {
           {/* [07-3-G] 메트로놈 재생/정지 버튼 */}
           <TouchableOpacity
             style={[styles.playButton, isPlaying && styles.stopButton]}
-            onPress={() => setIsPlaying((playing) => !playing)}>
+            accessibilityRole="button"
+            accessibilityLabel={isPlaying ? '메트로놈 정지' : '메트로놈 시작'}
+            onPress={togglePractice}>
             <Text style={[styles.playText, isPlaying && styles.stopText]}>
               {isPlaying ? '■' : '▶'}
             </Text>
@@ -584,12 +790,12 @@ export default function App() {
         {/* ================= [07-3] HOME METRONOME UI 끝 ================= */}
       </ScrollView>
 
-      {/* [07-4] BOTTOM NAV | 하단 메뉴 (현재는 표시 전용) */}
+      {/* [07-4] 자주 쓰는 화면으로 이동 */}
       <View style={styles.bottomNav}>
-        <Text style={styles.activeNav}>TODAY</Text>
-        <Text style={styles.nav}>TRAIN</Text>
-        <Text style={styles.nav}>METRONOME</Text>
-        <Text style={styles.nav}>PROGRESS</Text>
+        <Action label="홈" selected compact />
+        <Action label="루틴" onPress={() => navigate('routine')} compact />
+        <Action label="기록" onPress={() => navigate('history')} compact />
+        <Action label="설정" onPress={() => navigate('settings')} compact />
       </View>
     </SafeAreaView>
   );
@@ -600,6 +806,7 @@ export default function App() {
 // [08] STYLES | 화면 디자인 (기능이 아닌 색상, 크기, 간격, 배치)
 // ============================================================================
 const styles = StyleSheet.create({
+  notice: { color: '#FFC4C4', padding: 16 },
   // [08-1] METRONOME | 박자 점 표시
   beatRow: {
     flexDirection: 'row',
@@ -619,7 +826,7 @@ const styles = StyleSheet.create({
   },
   firstBeatDot: {
     borderWidth: 2,
-    borderColor: '#FF3B5C',
+    borderColor: '#77E3CA',
   },
 
   // [08-2] GLOBAL | 앱 전체 배경, 헤더, 로고, 공통 텍스트
