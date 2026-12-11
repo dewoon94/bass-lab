@@ -4,10 +4,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const rate = 44_100;
 const output = new URL('../assets/practice-audio/', import.meta.url);
 const roles = {
-  '': [600, 24, 0.70],
-  '-accent': [1200, 24, 0.85],
-  '-secondary': [900, 24, 0.77],
-  '-subdivision': [350, 16, 0.55],
+  '': [600, 24, 0.87],
+  '-accent': [1200, 24, 0.96],
+  '-secondary': [900, 24, 0.92],
+  '-subdivision': [350, 16, 0.70],
 };
 const profiles = {
   digital: { pitch: 1, length: 1, attack: 1 },
@@ -46,8 +46,9 @@ function renderClick(name, profile, [pitch, length, level]) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     const milliseconds = 1000 * i / rate;
     const attack = Math.min(1, milliseconds / profile.attack);
-    const decay = Math.exp(-Math.max(0, milliseconds - profile.attack) * 9.1 / (duration - profile.attack));
-    const fade = Math.min(1, (duration - milliseconds) * 2);
+    // 끝나는 시각과 피치는 유지하고 초반 에너지를 높여 짧은 클릭을 잘 들리게 한다.
+    const decay = Math.exp(-Math.max(0, milliseconds - profile.attack) * 3.35 / (duration - profile.attack));
+    const fade = Math.min(1, (duration - milliseconds) / 2);
     return attack * decay * fade *
       timbre(name, 2 * Math.PI * hz * i / rate, milliseconds, seed / 2147483648 - 1, harmonics);
   });
