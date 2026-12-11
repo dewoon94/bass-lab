@@ -28,9 +28,9 @@ export const BASS_SAMPLES = {
 };
 
 export const CLICK_SAMPLES = {
-  digital: [require('./assets/practice-audio/digital.wav'), require('./assets/practice-audio/digital-accent.wav')],
-  warm: [require('./assets/practice-audio/warm.wav'), require('./assets/practice-audio/warm-accent.wav')],
-  bright: [require('./assets/practice-audio/bright.wav'), require('./assets/practice-audio/bright-accent.wav')],
-  mechanical: [require('./assets/practice-audio/mechanical.wav'), require('./assets/practice-audio/mechanical-accent.wav')],
+  digital: [require('./assets/practice-audio/digital.wav'), require('./assets/practice-audio/digital-accent.wav'), require('./assets/practice-audio/digital-secondary.wav'), require('./assets/practice-audio/digital-subdivision.wav')],
+  warm: [require('./assets/practice-audio/warm.wav'), require('./assets/practice-audio/warm-accent.wav'), require('./assets/practice-audio/warm-secondary.wav'), require('./assets/practice-audio/warm-subdivision.wav')],
+  bright: [require('./assets/practice-audio/bright.wav'), require('./assets/practice-audio/bright-accent.wav'), require('./assets/practice-audio/bright-secondary.wav'), require('./assets/practice-audio/bright-subdivision.wav')],
+  mechanical: [require('./assets/practice-audio/mechanical.wav'), require('./assets/practice-audio/mechanical-accent.wav'), require('./assets/practice-audio/mechanical-secondary.wav'), require('./assets/practice-audio/mechanical-subdivision.wav')],
   original: [require('./bass_lab_click_v2.wav'), require('./bass_lab_accent.wav')],
 };

@@ -216,9 +216,11 @@ export default function App() {
   // --------------------------------------------------------------------------
   // [03-7] METRONOME AUDIO | 일반 클릭음과 강박 클릭음
   // --------------------------------------------------------------------------
-  const [click, accent] = CLICK_SAMPLES[settings.clickSound] ?? CLICK_SAMPLES.digital;
+  const [click, accent, secondary = accent, subdivision = click] = CLICK_SAMPLES[settings.clickSound] ?? CLICK_SAMPLES.digital;
   const player = useAudioPlayer(click);
   const accentPlayer = useAudioPlayer(accent);
+  const secondaryPlayer = useAudioPlayer(secondary);
+  const subdivisionPlayer = useAudioPlayer(subdivision);
   const bassPlayer = useAudioPlayer(null);
   const bassRequest = useRef(0);
   const bassMidi = useRef(null);
@@ -261,7 +263,9 @@ export default function App() {
   useEffect(() => {
     player.volume = volume / 100;
     accentPlayer.volume = volume / 100;
-  }, [player, accentPlayer, volume]);
+    secondaryPlayer.volume = volume / 100;
+    subdivisionPlayer.volume = volume / 100;
+  }, [player, accentPlayer, secondaryPlayer, subdivisionPlayer, volume]);
 
   const advanceOnClick = useRef(null);
   advanceOnClick.current = () => {
@@ -300,14 +304,19 @@ export default function App() {
       return;
     }
 
-    const { clicks, accents, intervalMs } = metronomeTiming(timeSignature, bpm);
+    const { clicks, intervalMs } = metronomeTiming(timeSignature, bpm);
     let cancelled = false;
     let timer;
     let clickIndex = 0;
     let dueAt = performance.now();
 
+    // [04-1] 6/8의 두 점4분음표와 네 개의 세분음에 각 음색을 배정한다.
+    const voices = timeSignature === '6/8'
+      ? [accentPlayer, subdivisionPlayer, subdivisionPlayer, secondaryPlayer, subdivisionPlayer, subdivisionPlayer]
+      : [accentPlayer];
+
     async function playClick(beat) {
-      const sound = accents.includes(beat) ? accentPlayer : player;
+      const sound = voices[beat] ?? player;
       try {
         await sound.seekTo(0);
         if (!cancelled) sound.play();
@@ -335,8 +344,10 @@ export default function App() {
       clearTimeout(timer);
       player.pause();
       accentPlayer.pause();
+      secondaryPlayer.pause();
+      subdivisionPlayer.pause();
     };
-  }, [isPlaying, bpm, timeSignature, player, accentPlayer, screen, clockVersion]);
+  }, [isPlaying, bpm, timeSignature, player, accentPlayer, secondaryPlayer, subdivisionPlayer, screen, clockVersion]);
 
   const meter = metronomeTiming(timeSignature, bpm);
 

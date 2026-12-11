@@ -32,3 +32,7 @@ Scale은 각 도수에 맞는 문자 위에 필요한 변화표를 붙인다. �
 베이스 소리는 Andrea Biasior가 Yamaha RBX에서 녹음한 FreePats Finger Bass YR 샘플을 사용한다. CC0 원본에서 B1–D♯2를 선택하고, 목표 음높이에 맞춰 리샘플링한 뒤 모노 WAV로 편집했다. 25개 파일의 파형 주기를 목표 음높이와 대조했다. 가공한 샘플과 앱의 클릭음은 모두 로컬 번들에 들어간다. [FreePats 원본 및 CC0 안내](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html)
 
 Browser Metronome 페이지에서 확인한 선명·따뜻함·밝음·기계식 분류를 바탕으로 클릭음을 별도로 제작했다. 원본 녹음이나 사이트 오디오 자산을 포함하지 않는다. [Browser Metronome 클릭 소리](https://browsermetronome.com/ko/metronome/click-sounds)
+
+## V1.1.1 클릭음 조정
+
+Browser Metronome의 공개 웹 합성에서 일반 박, 첫 강박, 보조 강박, 세분음의 기본 주파수(600/1200/900/350Hz)와 음 길이를 확인했다. 네 프리셋을 독립 합성한 WAV로 다시 만들었다. 6/8은 1번째와 4번째 클릭에 서로 다른 강박을 넣고 나머지 클릭에 세분음 음색을 사용한다. [비교 기준 페이지](https://browsermetronome.com/ko/metronome/click-sounds)
