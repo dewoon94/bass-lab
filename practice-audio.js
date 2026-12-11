@@ -1,0 +1,36 @@
+// [01] 로컬 오디오 | Metro가 오프라인 APK에 포함하도록 정적 경로를 사용한다.
+export const BASS_SAMPLES = {
+  35: require('./assets/practice-audio/bass-35.wav'),
+  36: require('./assets/practice-audio/bass-36.wav'),
+  37: require('./assets/practice-audio/bass-37.wav'),
+  38: require('./assets/practice-audio/bass-38.wav'),
+  39: require('./assets/practice-audio/bass-39.wav'),
+  40: require('./assets/practice-audio/bass-40.wav'),
+  41: require('./assets/practice-audio/bass-41.wav'),
+  42: require('./assets/practice-audio/bass-42.wav'),
+  43: require('./assets/practice-audio/bass-43.wav'),
+  44: require('./assets/practice-audio/bass-44.wav'),
+  45: require('./assets/practice-audio/bass-45.wav'),
+  46: require('./assets/practice-audio/bass-46.wav'),
+  47: require('./assets/practice-audio/bass-47.wav'),
+  48: require('./assets/practice-audio/bass-48.wav'),
+  49: require('./assets/practice-audio/bass-49.wav'),
+  50: require('./assets/practice-audio/bass-50.wav'),
+  51: require('./assets/practice-audio/bass-51.wav'),
+  52: require('./assets/practice-audio/bass-52.wav'),
+  53: require('./assets/practice-audio/bass-53.wav'),
+  54: require('./assets/practice-audio/bass-54.wav'),
+  55: require('./assets/practice-audio/bass-55.wav'),
+  56: require('./assets/practice-audio/bass-56.wav'),
+  57: require('./assets/practice-audio/bass-57.wav'),
+  58: require('./assets/practice-audio/bass-58.wav'),
+  59: require('./assets/practice-audio/bass-59.wav'),
+};
+
+export const CLICK_SAMPLES = {
+  digital: [require('./assets/practice-audio/digital.wav'), require('./assets/practice-audio/digital-accent.wav')],
+  warm: [require('./assets/practice-audio/warm.wav'), require('./assets/practice-audio/warm-accent.wav')],
+  bright: [require('./assets/practice-audio/bright.wav'), require('./assets/practice-audio/bright-accent.wav')],
+  mechanical: [require('./assets/practice-audio/mechanical.wav'), require('./assets/practice-audio/mechanical-accent.wav')],
+  original: [require('./bass_lab_click_v2.wav'), require('./bass_lab_accent.wav')],
+};

@@ -24,3 +24,11 @@ Scale은 각 도수에 맞는 문자 위에 필요한 변화표를 붙인다. �
 타깃·어프로치·인클로저는 선택한 코드톤에 도달하는 짧은 고정 패턴을 제공한다. 시작 방향을 선택할 수 있다. 반음 접근은 연습용 음높이 이름을 사용하며 실제 코드 진행의 이명동음 표기나 프레이징을 자동으로 판정하지 않는다. [Anton Schwartz](https://antonjazz.com/2019/07/approaches-enclosures/) · [University of Nottingham](https://eprints.nottingham.ac.uk/51736/1/Jazz%20Improvisation%20as%20Situated%20Cognition.pdf#page=115)
 
 튜닝은 음높이 종류로 저장한다. 현 수별 프리셋과 현별 직접 선택을 지원한다. 현재 음의 실제 옥타브와 연주 정확도를 추적하려면 별도의 검증이나 인식 기능이 필요하다.
+
+## V1.1.0 · 루트 전환과 연습 음원
+
+스케일 상행과 하행은 각각 한 옥타브를 재생한다. 마지막 음 다음에 고정, 반음 또는 완전5도 방식으로 루트를 이동한다. 5도권과 반음 순환은 12개의 음높이 종류를 기준으로 한다. 스케일의 루트는 C2–B2의 해당 음을 사용한다. 코드·음정 및 접근음은 목표 높이와 옥타브를 유지한다. Note Hunt의 음원은 음이름을 듣는 용도이며 프렛 위치나 사용자가 연주한 음정을 판정하지 않는다.
+
+베이스 소리는 Andrea Biasior가 Yamaha RBX에서 녹음한 FreePats Finger Bass YR 샘플을 사용한다. CC0 원본에서 B1–D♯2를 선택하고, 목표 음높이에 맞춰 리샘플링한 뒤 모노 WAV로 편집했다. 25개 파일의 파형 주기를 목표 음높이와 대조했다. 가공한 샘플과 앱의 클릭음은 모두 로컬 번들에 들어간다. [FreePats 원본 및 CC0 안내](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html)
+
+Browser Metronome 페이지에서 확인한 선명·따뜻함·밝음·기계식 분류를 바탕으로 클릭음을 별도로 제작했다. 원본 녹음이나 사이트 오디오 자산을 포함하지 않는다. [Browser Metronome 클릭 소리](https://browsermetronome.com/ko/metronome/click-sounds)

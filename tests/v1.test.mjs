@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { harmonySteps, matchingFrets, pitchClass, scaleSteps } from '../theory.mjs';
+import { exerciseMidi, harmonySteps, matchingFrets, nextScalePosition, pitchClass, scaleSteps } from '../theory.mjs';
 import { DEFAULT_SETTINGS, finishRunStep, makeRun, moveRoutineItem, restoreData, validateRoutine } from '../lab-data.mjs';
 import { playHuntClick, startHunt } from '../practice.mjs';
 
@@ -72,4 +72,29 @@ test('저장본을 복원하며 기존 데이터에 없는 설정만 기본값�
   assert.equal(loaded.settings.scale.root, 'D');
   assert.equal(loaded.settings.scale.mode, DEFAULT_SETTINGS.scale.mode);
   assert.throws(() => restoreData('{"version":2}'), /Unsupported/);
+});
+
+test('스케일 루트는 마지막 음 이후에만 전환되고 5도권은 12회에 닫힌다', () => {
+  assert.deepEqual(nextScalePosition({ root: 'C', position: 6 }, 8, 'fifths'), { root: 'C', position: 7 });
+  const roots = [];
+  let root = 'C';
+  for (let i = 0; i < 12; i++) {
+    roots.push(root);
+    ({ root } = nextScalePosition({ root, position: 7 }, 8, 'fifths'));
+  }
+  assert.deepEqual(roots, ['C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'D♭', 'A♭', 'E♭', 'B♭', 'F']);
+  assert.equal(root, 'C');
+  assert.deepEqual(nextScalePosition({ root: 'B', position: 7 }, 8, 'chromatic'), { root: 'C', position: 0 });
+  assert.deepEqual(nextScalePosition({ root: 'F', position: 7 }, 8, 'fixed'), { root: 'F', position: 0 });
+});
+
+test('베이스 음원 선택은 상하행 옥타브와 반음 접근의 실제 높이를 보존한다', () => {
+  const scale = { root: 'C', mode: 'Ionian' };
+  const ascending = Array.from({ length: 8 }, (_, index) => exerciseMidi('scale', scale, index));
+  assert.deepEqual(ascending, [36, 38, 40, 41, 43, 45, 47, 48]);
+  const descending = Array.from({ length: 8 }, (_, index) => exerciseMidi('scale', { ...scale, descending: true }, index));
+  assert.deepEqual(descending, [48, 47, 45, 43, 41, 40, 38, 36]);
+  const harmony = { root: 'C', type: 'enclosure', chord: 'major', target: 0, below: false };
+  assert.deepEqual([0, 1, 2].map((index) => exerciseMidi('harmony', harmony, index)), [37, 35, 36]);
+  assert.equal(exerciseMidi('harmony', { root: 'B', type: 'interval', interval: 'P8' }, 1), 59);
 });

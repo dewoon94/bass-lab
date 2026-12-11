@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CHORDS, HARMONY_TYPES, INTERVALS, MODES, PITCHES, ROOTS, matchingFrets } from '../theory.mjs';
 import { FEATURES, TUNINGS, moveRoutineItem, validateRoutine } from '../lab-data.mjs';
+import { MIN_BPM, MAX_BPM } from '../practice.mjs';
 
 export const themeColors = { dark: '#0B0D10', graphite: '#191E27' };
 
@@ -51,13 +52,14 @@ const roots = ROOTS.map((note) => [note, note]);
 const autoOptions = [[true, '자동'], [false, '수동']];
 
 // [01] 스케일·화성 | 표시할 음과 박자 진행 상태는 공통 연습 세션에서 전달한다.
-export function TheoryScreen({ feature, options, steps, index, onChange, onNext, playing, onToggle, tuning, tempoControls, routine, onBack }) {
+export function TheoryScreen({ feature, options, activeRoot, steps, index, onChange, onNext, onListen, bassSound, playing, onToggle, tuning, tempoControls, routine, onBack }) {
   const scale = feature === 'scale';
   const [showFrets, setShowFrets] = useState(false);
   return (
     <Page title={FEATURES[feature]} onBack={onBack}>
       {routine}
       <View style={styles.prompt}>
+        {scale && <Text style={styles.label}>현재 루트 · {activeRoot}</Text>}
         <Text style={styles.label}>{steps[index].degree}</Text>
         <Text style={styles.note}>{steps[index].note}</Text>
 
@@ -65,6 +67,7 @@ export function TheoryScreen({ feature, options, steps, index, onChange, onNext,
       <View style={styles.row}>
         <Action label={playing ? '■ STOP' : '▶ START'} onPress={onToggle} primary />
         <Action label="NEXT →" onPress={onNext} />
+        {bassSound && <Action label="현재 음 듣기" onPress={onListen} />}
       </View>
       <View style={styles.row}>
         {steps.map(({ note, degree }, position) => (
@@ -86,9 +89,12 @@ export function TheoryScreen({ feature, options, steps, index, onChange, onNext,
       )}
       {tempoControls}
       <Choices label="진행" values={autoOptions} value={options.auto} onChange={(auto) => onChange({ auto })} />
-      <Choices label="루트" values={roots} value={options.root} onChange={(root) => onChange({ root })} />
+      <Choices label={scale ? "시작 루트" : "루트"} values={roots} value={options.root} onChange={(root) => onChange({ root })} />
       {scale ? (
         <>
+          <Choices label="루트 전환 · 스케일 한 바퀴마다"
+            values={ [['fixed', '고정'], ['fifths', '5도권'], ['chromatic', '반음씩']] }
+            value={options.rootCycle ?? 'fifths'} onChange={(rootCycle) => onChange({ rootCycle })} />
           <Choices label="모드" values={Object.keys(MODES).map((mode) => [mode, mode])} value={options.mode} onChange={(mode) => onChange({ mode })} />
           <Choices label="방향" values={[[false, '상행'], [true, '하행']]} value={options.descending} onChange={(descending) => onChange({ descending })} />
         </>
@@ -112,10 +118,24 @@ export function TheoryScreen({ feature, options, steps, index, onChange, onNext,
   );
 }
 
-export function TempoControls({ tempo, onAdjust }) {
+export function TempoControls({ tempo, bpm, onAdjust, onSetBpm }) {
+  const [draft, setDraft] = useState(null);
+  const enteredBpm = Number(draft);
+  const valid = /^\d+$/.test(draft ?? '') && enteredBpm >= MIN_BPM && enteredBpm <= MAX_BPM;
+  function applyTempo() {
+    if (!valid) return;
+    onSetBpm(enteredBpm);
+    setDraft(null);
+  }
   return (
     <View style={styles.group}>
       <Text style={styles.label}>{tempo}</Text>
+      <View style={styles.row}>
+        <TextInput accessibilityLabel="템포 직접 입력" keyboardType="number-pad" maxLength={3}
+          value={draft ?? String(bpm)} onChangeText={setDraft} onSubmitEditing={applyTempo}
+          style={styles.input} />
+        <Action label="BPM 적용" disabled={!valid} onPress={applyTempo} compact />
+      </View>
       <View style={styles.row}>
         {[-5, -1, 1, 5].map((step) => (
           <Action key={step} label={(step > 0 ? '+' : '') + step + ' BPM'} onPress={() => onAdjust(step)} compact />
@@ -140,6 +160,11 @@ export function SettingsScreen({ settings, onChange, onBack }) {
       <Choices label="Note Hunt · 높은 현 번호" values={strings.filter(([n]) => n >= settings.huntMin)} value={settings.huntMax} onChange={(huntMax) => onChange({ huntMax })} />
       <Choices label="현당 반복 횟수" values={[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)])} value={settings.huntRepeats} onChange={(huntRepeats) => onChange({ huntRepeats })} />
       <Choices label="Note Hunt 진행" values={autoOptions} value={settings.huntAuto} onChange={(huntAuto) => onChange({ huntAuto })} />
+      <Choices label="베이스 음표 소리" values={[[true, '켜기'], [false, '끄기']]}
+        value={settings.bassSound} onChange={(bassSound) => onChange({ bassSound })} />
+      <Choices label="메트로놈 클릭음"
+        values={ [['digital', '선명'], ['warm', '따뜻함'], ['bright', '밝음'], ['mechanical', '기계식'], ['original', '기존']] }
+        value={settings.clickSound} onChange={(clickSound) => onChange({ clickSound })} />
       <Choices label="연습 중 화면 켜두기" values={[[true, '켜기'], [false, '끄기']]} value={settings.keepAwake} onChange={(keepAwake) => onChange({ keepAwake })} />
       <Choices label="테마" values={[[ 'dark', '다크'], ['graphite', '그래파이트']]} value={settings.theme} onChange={(theme) => onChange({ theme })} />
       <Text style={styles.label}>BPM, 박자표와 클릭 음량은 홈의 메트로놈에서 조절합니다.</Text>

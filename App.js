@@ -19,8 +19,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAudioPlayer } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLabStorage } from './useLabStorage';
-import { FEATURES, finishRunStep, makeRun } from './lab-data.mjs';
-import { harmonySteps, scaleSteps } from './theory.mjs';
+import { DEFAULT_SETTINGS, FEATURES, finishRunStep, makeRun } from './lab-data.mjs';
+import { exerciseMidi, harmonySteps, nextScalePosition, pitchClass, scaleSteps } from './theory.mjs';
+import { BASS_SAMPLES, CLICK_SAMPLES } from './practice-audio';
 import {
   Action, HistoryScreen, Page, RoutineBanner, RoutineScreen, SettingsScreen,
   TheoryScreen, TempoControls, duration, newId, themeColors,
@@ -46,6 +47,10 @@ function AwakeDuringPractice() {
   return null;
 }
 
+function routineItemSettings(item, bpm) {
+  return { ...DEFAULT_SETTINGS, ...item.settings, bpm, scale: { ...DEFAULT_SETTINGS.scale, ...item.settings?.scale } };
+}
+
 function huntStrings(settings) {
   return { min: settings.huntMin, max: settings.huntMax, repeats: settings.huntRepeats };
 }
@@ -60,7 +65,8 @@ export default function App() {
   const { data, ready, error, update } = useLabStorage();
   const [routineSettings, setRoutineSettings] = useState(null);
   const settings = routineSettings ?? data.settings;
-  const { bpm, timeSignature, volume, randomMin, randomMax } = settings;
+  const { timeSignature, volume, randomMin, randomMax } = settings;
+  const bpm = screen === 'scale' && !routineSettings ? settings.scale.bpm ?? settings.bpm : settings.bpm;
   const randomRange = readRandomRange(randomMin.trim(), randomMax.trim());
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentBeat, setCurrentBeat] = useState(-1);
@@ -80,7 +86,10 @@ export default function App() {
     }
   }
 
-  const setBpm = (bpm) => changeSettings({ bpm });
+  function setBpm(bpm) {
+    if (screen === 'scale' && !runRef.current?.routine) changeSettings({ scale: { ...settings.scale, bpm } });
+    else changeSettings({ bpm });
+  }
   const setTimeSignature = (timeSignature) => changeSettings({ timeSignature });
   const setVolume = (volume) => changeSettings({ volume });
   const setRandomMin = (randomMin) => changeSettings({ randomMin });
@@ -90,22 +99,33 @@ export default function App() {
   const [huntProgress, setHuntProgress] = useState(() => startHunt('forward', 'descending'));
   const huntRef = useRef(huntProgress);
   const { mode: circleMode, stringDirection } = huntProgress;
-  const [position, setPosition] = useState(0);
-  const theoryRef = useRef({ position: 0, sounded: false });
+  const [prompt, setPrompt] = useState({ root: null, position: 0 });
+  const theoryRef = useRef({ root: null, position: 0, sounded: false });
   const theoryOptions = screen === 'scale' || screen === 'harmony' ? settings[screen] : null;
+  const effectiveRoot = prompt.root ?? theoryOptions?.root;
   const steps = screen === 'scale'
-    ? scaleSteps(theoryOptions.root, theoryOptions.mode, theoryOptions.descending)
+    ? scaleSteps(effectiveRoot, theoryOptions.mode, theoryOptions.descending)
     : screen === 'harmony' ? harmonySteps(theoryOptions) : null;
-  const displayedPosition = steps ? position % steps.length : 0;
+  const displayedPosition = steps ? prompt.position % steps.length : 0;
 
   function updateHunt(nextProgress) {
     huntRef.current = nextProgress;
     setHuntProgress(nextProgress);
   }
 
-  function setTheoryPrompt(nextPosition, sounded = false) {
-    theoryRef.current = { position: nextPosition, sounded };
-    setPosition(nextPosition);
+  function setTheoryPrompt(position, sounded = false, root = null) {
+    theoryRef.current = { root, position, sounded };
+    setPrompt({ root, position });
+  }
+
+  function performTheoryStep(advance) {
+    const current = theoryRef.current;
+    const cursor = { root: current.root ?? theoryOptions.root, position: current.position };
+    const next = !advance ? cursor : screen === 'scale'
+      ? nextScalePosition(cursor, steps.length, theoryOptions.rootCycle)
+      : { ...cursor, position: (cursor.position + 1) % steps.length };
+    setTheoryPrompt(next.position, isPlaying, next.root);
+    playBass(exerciseMidi(screen, { ...theoryOptions, root: next.root }, next.position));
   }
 
   function resetExercise(feature, configuration) {
@@ -130,11 +150,13 @@ export default function App() {
   function finish(reason) {
     const active = runRef.current;
     if (!active) return;
+    stopBass();
+    theoryRef.current.sounded = false;
     const { entry, next } = finishRunStep(active, reason, performance.now(), new Date().toISOString());
     update((current) => ({ ...current, history: [{ ...entry, id: newId() }, ...current.history] }));
     if (next) {
       const item = next.routine.items[next.index];
-      configureRun(next, { ...item.settings, bpm: next.bpm });
+      configureRun(next, routineItemSettings(item, next.bpm));
       return;
     }
     runRef.current = null;
@@ -147,6 +169,7 @@ export default function App() {
 
   function navigate(target) {
     finish('stopped');
+    stopBass();
     setScreen(target);
     resetExercise(target, data.settings);
   }
@@ -155,12 +178,13 @@ export default function App() {
     const item = routine.items[0];
     const tempo = Number(item.bpm);
     const next = makeRun({ feature: item.feature, bpm: tempo, routine }, performance.now(), new Date().toISOString());
-    configureRun(next, { ...item.settings, bpm: tempo });
+    configureRun(next, routineItemSettings(item, tempo));
   }
 
   function quickStart(feature) {
     finish('stopped');
-    const next = makeRun({ feature, bpm: data.settings.bpm }, performance.now(), new Date().toISOString());
+    const tempo = feature === 'scale' ? data.settings.scale.bpm ?? data.settings.bpm : data.settings.bpm;
+    const next = makeRun({ feature, bpm: tempo }, performance.now(), new Date().toISOString());
     configureRun(next, data.settings);
   }
 
@@ -192,8 +216,46 @@ export default function App() {
   // --------------------------------------------------------------------------
   // [03-7] METRONOME AUDIO | 일반 클릭음과 강박 클릭음
   // --------------------------------------------------------------------------
-  const player = useAudioPlayer(require('./bass_lab_click_v2.wav'));
-  const accentPlayer = useAudioPlayer(require('./bass_lab_accent.wav'));
+  const [click, accent] = CLICK_SAMPLES[settings.clickSound] ?? CLICK_SAMPLES.digital;
+  const player = useAudioPlayer(click);
+  const accentPlayer = useAudioPlayer(accent);
+  const bassPlayer = useAudioPlayer(null);
+  const bassRequest = useRef(0);
+  const bassMidi = useRef(null);
+  const leaveScreen = useRef(null);
+  leaveScreen.current = () => navigate('home');
+
+  function stopBass() {
+    bassRequest.current += 1;
+    bassPlayer.pause();
+  }
+
+  async function playBass(midi) {
+    const source = BASS_SAMPLES[midi];
+    if (!settings.bassSound || !source) return;
+    const request = ++bassRequest.current;
+    try {
+      if (bassMidi.current !== midi) {
+        bassPlayer.pause();
+        bassPlayer.replace(source);
+        bassMidi.current = midi;
+      } else {
+        await bassPlayer.seekTo(0);
+      }
+      if (request === bassRequest.current) {
+        bassPlayer.volume = 0.62;
+        bassPlayer.play();
+      }
+    } catch (error) {
+      console.log('Bass note playback error:', error);
+    }
+  }
+
+  function nextHuntWithSound() {
+    const next = nextHuntNote(huntRef.current);
+    updateHunt(next);
+    playBass(36 + pitchClass(CIRCLE_NOTES[next.noteIndex]));
+  }
 
   // --------------------------------------------------------------------------
   useEffect(() => {
@@ -203,18 +265,18 @@ export default function App() {
 
   const advanceOnClick = useRef(null);
   advanceOnClick.current = () => {
-    if (screen === 'circle' && settings.huntAuto) updateHunt(playHuntClick(huntRef.current));
-    if (steps && theoryOptions.auto) {
-        const { position: current, sounded } = theoryRef.current;
-        setTheoryPrompt(sounded ? (current + 1) % steps.length : current % steps.length, true);
-      }
+    if (screen === 'circle' && settings.huntAuto) {
+      const next = playHuntClick(huntRef.current);
+      updateHunt(next);
+      playBass(36 + pitchClass(CIRCLE_NOTES[next.noteIndex]));
+    }
+    if (steps && theoryOptions.auto) performTheoryStep(theoryRef.current.sounded);
   };
 
   useEffect(() => {
     if (Platform.OS !== 'android' || screen === 'home') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      finishRef.current('stopped');
-      setScreen('home');
+      leaveScreen.current();
       return true;
     });
     return () => subscription.remove();
@@ -223,10 +285,14 @@ export default function App() {
   // [04] 메트로놈 | 앱이 활성 상태일 때만 클릭을 예약한다.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') finishRef.current('stopped');
+      if (state !== 'active') {
+        bassRequest.current += 1;
+        bassPlayer.pause();
+        finishRef.current('stopped');
+      }
     });
     return () => subscription.remove();
-  }, []);
+  }, [bassPlayer]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -316,7 +382,7 @@ export default function App() {
   const saveNotice = error ? <Text style={styles.notice}>{error}</Text> : null;
   const tempo = bpm + ' BPM · ' + meter.unit + ' 기준';
 
-  const tempoControls = <TempoControls tempo={tempo} onAdjust={changeBpm} />;
+  const tempoControls = <TempoControls tempo={tempo} bpm={bpm} onAdjust={changeBpm} onSetBpm={setBpm} />;
 
   let page;
   if (!ready) {
@@ -335,9 +401,11 @@ export default function App() {
       }))}
       onDelete={(id) => update((current) => ({ ...current, routines: current.routines.filter((routine) => routine.id !== id) }))} />;
   } else if (steps) {
-    page = <TheoryScreen feature={screen} options={theoryOptions} steps={steps} index={displayedPosition}
+    page = <TheoryScreen feature={screen} options={theoryOptions} activeRoot={effectiveRoot} steps={steps} index={displayedPosition}
       onChange={(options) => { changeSettings({ [screen]: { ...theoryOptions, ...options } }); setTheoryPrompt(0); }}
-      onNext={() => setTheoryPrompt((theoryRef.current.position + 1) % steps.length)}
+      onNext={() => performTheoryStep(true)}
+      onListen={() => performTheoryStep(false)}
+      bassSound={settings.bassSound}
       playing={isPlaying} onToggle={togglePractice} tuning={settings.tuning} tempoControls={tempoControls} routine={routineBanner} onBack={goHome} />;
   } else if (screen === 'technique') {
     page = <Page title={FEATURES.technique} onBack={goHome}>
@@ -510,7 +578,7 @@ export default function App() {
 
           {/* [06-7] NEXT 버튼: 다음 음으로 수동 이동 + 사이클 계산 */}
           <TouchableOpacity
-            onPress={() => updateHunt(nextHuntNote(huntRef.current))}
+            onPress={nextHuntWithSound}
             style={{
               backgroundColor: '#77E3CA',
               paddingVertical: 16,

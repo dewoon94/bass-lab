@@ -19,8 +19,8 @@ export const DEFAULT_SETTINGS = {
   bpm: 100, timeSignature: '4/4', volume: 100, randomMin: '60', randomMax: '170',
   tuning: TUNINGS[6], huntMin: 1, huntMax: 6, huntRepeats: 4, huntAuto: true,
   huntMode: 'forward', huntStringDirection: 'descending',
-  keepAwake: true, theme: 'dark',
-  scale: { root: 'C', mode: 'Ionian', descending: false, auto: true },
+  keepAwake: true, theme: 'dark', bassSound: true, clickSound: 'digital',
+  scale: { root: 'C', mode: 'Ionian', descending: false, auto: true, rootCycle: 'fifths', bpm: null },
   harmony: { root: 'C', type: 'interval', chord: 'major', interval: 'P5', target: 0, below: false, auto: true },
 };
 

@@ -101,3 +101,28 @@ export function harmonySteps({ root, type, chord, interval, target, below }) {
   if (type === 'approach') return [below ? belowStep : aboveStep, targetStep];
   return below ? [belowStep, aboveStep, targetStep] : [aboveStep, belowStep, targetStep];
 }
+
+// [04] 연습 재생 | 루트 이동과 옥타브를 포함하는 MIDI 음높이
+export function nextScalePosition({ root, position }, length, cycle) {
+  if (position + 1 < length) return { root, position: position + 1 };
+  const interval = { fifths: 7, chromatic: 1 }[cycle] ?? 0;
+  return { root: interval ? ROOTS[mod12(pitchClass(root) + interval)] : root, position: 0 };
+}
+
+export function exerciseMidi(feature, options, position) {
+  const rootMidi = 36 + pitchClass(options.root);
+  if (feature === 'scale') {
+    const index = options.descending ? 7 - position : position;
+    return rootMidi + (MODES[options.mode][index] ?? 12);
+  }
+  if (options.type === 'interval') return rootMidi + (position ? INTERVALS[options.interval][0] : 0);
+  const tones = CHORDS[options.chord][1];
+  if (options.type === 'chord' || options.type === 'arpeggio') {
+    return rootMidi + (tones[position]?.[0] ?? 12);
+  }
+  const goal = rootMidi + tones[Math.min(options.target, tones.length - 1)][0];
+  if (options.type === 'target') return goal;
+  const first = options.below ? -1 : 1;
+  if (options.type === 'approach') return goal + (position === 0 ? first : 0);
+  return goal + ([first, -first, 0][position]);
+}
